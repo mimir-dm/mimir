@@ -523,6 +523,37 @@ async fn mcp_files_go_through_uploads_and_downloads() {
     assert_eq!(status, StatusCode::OK);
     assert!(!bytes.is_empty());
 
+    // An image becomes a map that opens (MIMIR-T-0753); a file that is not
+    // a map is refused.
+    let mut png = Vec::new();
+    image::RgbImage::new(140, 70)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let (_, up) = upload(&r, Some(DM), "cave.png", &png).await;
+    let made = s
+        .call(
+            "create_map",
+            json!({"name": "Cave", "upload_id": up["upload_id"], "grid_px": 35}),
+        )
+        .await;
+    let map_id = made["map"]["id"].as_str().unwrap();
+    let (status, detail) = get_bytes(&r, Some(DM), &format!("/api/v1/maps/{map_id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    let detail: Value = serde_json::from_slice(&detail).unwrap();
+    assert_eq!(detail["columns"], 4.0, "{detail}");
+    assert_eq!(detail["rows"], 2.0, "{detail}");
+    let (status, image) = get_bytes(&r, Some(DM), &format!("/api/v1/maps/{map_id}/image")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!image.is_empty());
+    let (_, up) = upload(&r, Some(DM), "notes.txt", b"not a map").await;
+    let err = s
+        .call_error(
+            "create_map",
+            json!({"name": "Notes", "upload_id": up["upload_id"]}),
+        )
+        .await;
+    assert!(err.contains("PNG"), "{err}");
+
     // An unknown upload id says how to upload.
     let err = s
         .call_error("import_campaign", json!({"upload_id": "/etc/passwd"}))

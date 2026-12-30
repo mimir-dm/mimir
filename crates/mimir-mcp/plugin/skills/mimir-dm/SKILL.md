@@ -161,7 +161,7 @@ Campaign-level documents are not tied to any module — use them for world lore,
 
 ### Upload and Populate a Map
 
-1. Upload the `.uvtt` file (see "Files In and Out"), then create the map with `create_map` (module_id, name, upload_id)
+1. Upload the `.uvtt` file or the image (see "Files In and Out"), then create the map with `create_map` (module_id, name, upload_id; for an image, grid_px)
 2. Add the monster to the module first with `add_monster_to_module` to get a `module_monster_id`
 3. Place it with `add_token_to_map` (map_id, module_monster_id, grid_x, grid_y, label) — coordinates are integer grid cells and default to (0,0)
 4. Place NPCs the same way with `add_token_to_map` (map_id, module_npc_id, grid_x, grid_y, label)

@@ -202,6 +202,40 @@ pub fn uvtt_from_image(bytes: &[u8], pixels_per_grid: f64) -> Result<Vec<u8>, St
     serde_json::to_vec(&file).map_err(|e| e.to_string())
 }
 
+/// A UVTT file (`.dd2vtt`, `.uvtt`): JSON with the map image and its grid.
+pub fn check_uvtt(bytes: &[u8]) -> Result<(), String> {
+    let v: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| "the file is not a UVTT map (not JSON)")?;
+    let image = v.get("image").and_then(|i| i.as_str()).unwrap_or("");
+    if image.is_empty() {
+        return Err("the UVTT file has no image".into());
+    }
+    if v.get("resolution").is_none() {
+        return Err("the UVTT file has no resolution (grid)".into());
+    }
+    parse_geometry(bytes, None).map(|_| ())
+}
+
+/// The UVTT file to store for a map upload, its name and its bytes: a UVTT
+/// file as it is, an image wrapped in a UVTT file with a grid of `grid_px`
+/// pixels a square (default 70). Anything else is refused.
+pub fn map_file(
+    filename: &str,
+    bytes: Vec<u8>,
+    grid_px: Option<f64>,
+) -> Result<(String, Vec<u8>), String> {
+    let (stem, ext) = filename.rsplit_once('.').unwrap_or((filename, ""));
+    match ext.to_lowercase().as_str() {
+        "dd2vtt" | "uvtt" => check_uvtt(&bytes).map(|()| (filename.to_string(), bytes)),
+        "json" => check_uvtt(&bytes).map(|()| (format!("{stem}.uvtt"), bytes)),
+        "png" | "jpg" | "jpeg" | "webp" => {
+            let file = uvtt_from_image(&bytes, grid_px.unwrap_or(70.0))?;
+            Ok((format!("{stem}.uvtt"), file))
+        }
+        _ => Err("a map is a UVTT file (.dd2vtt, .uvtt) or an image (PNG, JPEG, WebP)".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +283,35 @@ mod tests {
         assert_eq!((g.columns, g.rows), (25.0, 25.0));
         assert!(g.walls.is_empty() && g.portals.is_empty() && g.lights.is_empty());
         assert!(parse_geometry(b"not json", None).is_err());
+    }
+
+    #[test]
+    fn uvtt_checks() {
+        assert!(check_uvtt(b"not json").is_err());
+        assert!(check_uvtt(br#"{"resolution":{}}"#).is_err(), "no image");
+        assert!(check_uvtt(br#"{"image":"aGk="}"#).is_err(), "no grid");
+        let ok = br#"{"format":1.0,"resolution":{"map_origin":{"x":0,"y":0},"map_size":{"x":2,"y":2},"pixels_per_grid":70},"line_of_sight":[],"portals":[],"lights":[],"image":"aGk="}"#;
+        assert_eq!(check_uvtt(ok), Ok(()));
+    }
+
+    #[test]
+    fn map_files() {
+        assert!(map_file("cave.txt", b"x".to_vec(), None).is_err());
+        assert!(map_file("cave", b"x".to_vec(), None).is_err());
+        assert!(map_file("cave.uvtt", b"not a map".to_vec(), None).is_err());
+        assert!(map_file("cave.png", b"not a png".to_vec(), None).is_err());
+        let mut png = Vec::new();
+        image::RgbImage::new(70, 70)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let (name, out) = map_file("cave.PNG", png, Some(35.0)).unwrap();
+        assert_eq!(name, "cave.uvtt");
+        assert_eq!(check_uvtt(&out), Ok(()));
+        assert_eq!(parse_geometry(&out, None).unwrap().columns, 2.0);
+        // A UVTT file goes in as it is.
+        assert_eq!(
+            map_file("cave.dd2vtt", out.clone(), None),
+            Ok(("cave.dd2vtt".to_string(), out))
+        );
     }
 }

@@ -146,7 +146,7 @@ download link works one time, for one hour.
 - `get_character_inventory` - Get a character's full inventory
 
 ### Map Management
-- `create_map` - Upload a UVTT map file to a module
+- `create_map` - Make a map from an uploaded UVTT file or image
 - `list_maps` - List all maps in a module
 - `get_map` - Get map details including token placements
 - `update_map` - Update map name or notes

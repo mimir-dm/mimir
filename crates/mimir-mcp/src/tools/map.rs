@@ -26,7 +26,7 @@ pub fn registered_tools() -> Vec<RegisteredTool> {
     vec![
         tool!(
             "create_map",
-            "Create a new map in the active campaign from a UVTT file. First upload the .uvtt file to POST /api/v1/uploads (multipart field `file`, DM token) and give the upload_id that it returns. Requires an active campaign.",
+            "Create a new map in the active campaign from a UVTT file (.uvtt, .dd2vtt) or an image (PNG, JPEG, WebP). First upload the file to POST /api/v1/uploads (multipart field `file`, DM token) and give the upload_id that it returns. Requires an active campaign.",
             CreateMapArgs,
             create_map
         ),
@@ -83,8 +83,10 @@ tool_args! {
     pub struct CreateMapArgs {
         /// Display name for the map
         pub name: String,
-        /// The upload_id of the .uvtt file (upload it to POST /api/v1/uploads first)
+        /// The upload_id of the map file (upload it to POST /api/v1/uploads first)
         pub upload_id: String,
+        /// For an image: the pixels of one grid square, 10 to 1000 (default: 70). A UVTT file has its own grid.
+        pub grid_px: Option<f64>,
         /// Module ID to assign the map to (optional - omit for campaign-level map)
         pub module_id: Option<String>,
         /// Optional description of the map
@@ -200,9 +202,11 @@ pub async fn create_map(ctx: &Arc<McpContext>, args: CreateMapArgs) -> Result<Va
         .transpose()?;
 
     let upload = transfer::uploaded(ctx, &args.upload_id)?;
-    let uvtt_data = std::fs::read(&upload.path)
+    let bytes = std::fs::read(&upload.path)
         .map_err(|e| McpError::Internal(format!("Failed to read the upload: {e}")))?;
-    let filename = upload.filename;
+    let (filename, uvtt_data) =
+        mimir_core::services::map_file(&upload.filename, bytes, args.grid_px)
+            .map_err(|e| McpError::InvalidArguments(format!("{}: {e}", upload.filename)))?;
 
     let mut db = ctx.connect()?;
     let data_dir = app_data_dir(ctx);
