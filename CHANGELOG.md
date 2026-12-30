@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- **5etools zip archives import.** **Import 5etools data** takes the `.zip` that 5etools releases, and a `.tar.gz`. A file that is not a data archive, or a broken download, fails with a reason (MIMIR-T-0752).
+- **Every source book can be removed.** Removing PHB, DMG, XGE and other books with class features failed after their entries were deleted. A removal is now complete or changes nothing. The removed book also leaves the source books of the campaigns and characters that chose it. To repair a book that a failed removal left without entries, remove it again, then import the data archive (MIMIR-T-0752).
+- **Map images over MCP.** `create_map` takes an image (PNG, JPEG, WebP) with `grid_px`, the pixels of one grid square, and refuses a file that is not a map (MIMIR-T-0753).
+
 ## 1.0.2
 
 - **PDF exports have their text.** The server image found no fonts, so every PDF came out without text. Inter and JetBrains Mono are now built into Mimir (SIL OFL 1.1), so a PDF looks the same on every machine (MIMIR-T-0751).
