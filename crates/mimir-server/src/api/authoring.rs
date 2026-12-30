@@ -564,20 +564,6 @@ fn lighting(key: Option<&str>) -> Result<Option<LightingMode>, ApiError> {
     })
 }
 
-/// A UVTT file (`.dd2vtt`, `.uvtt`): JSON with the map image and its grid.
-pub fn check_uvtt(bytes: &[u8]) -> Result<(), String> {
-    let v: serde_json::Value =
-        serde_json::from_slice(bytes).map_err(|_| "the file is not a UVTT map (not JSON)")?;
-    let image = v.get("image").and_then(|i| i.as_str()).unwrap_or("");
-    if image.is_empty() {
-        return Err("the UVTT file has no image".into());
-    }
-    if v.get("resolution").is_none() {
-        return Err("the UVTT file has no resolution (grid)".into());
-    }
-    mimir_core::services::parse_geometry(bytes, None).map(|_| ())
-}
-
 #[derive(Default)]
 struct Upload {
     name: Option<String>,
@@ -614,26 +600,6 @@ async fn read_upload(mut form: Multipart) -> Result<Upload, ApiError> {
     Ok(u)
 }
 
-/// The bytes to store for an upload: a UVTT file as it is, an image
-/// wrapped in a UVTT file with a grid of `grid_px` pixels a square.
-pub fn map_bytes(filename: &str, bytes: Vec<u8>, grid_px: Option<&str>) -> Result<Vec<u8>, String> {
-    let ext = filename.rsplit('.').next().unwrap_or("").to_lowercase();
-    match ext.as_str() {
-        "dd2vtt" | "uvtt" | "json" => check_uvtt(&bytes).map(|()| bytes),
-        "png" | "jpg" | "jpeg" | "webp" => {
-            let px = match grid_px {
-                None => 70.0,
-                Some(v) => v
-                    .trim()
-                    .parse::<f64>()
-                    .map_err(|_| format!("grid_px {v:?} is not a number"))?,
-            };
-            mimir_core::services::uvtt_from_image(&bytes, px)
-        }
-        _ => Err("a map is a UVTT file (.dd2vtt, .uvtt) or an image (PNG, JPEG, WebP)".into()),
-    }
-}
-
 /// `POST /campaigns/{id}/maps` (multipart): `file` (UVTT or image),
 /// `name` (default: the file name), `description`, `module_id`,
 /// `lighting_mode`, `grid_px` (an image's pixels a square, default 70).
@@ -646,7 +612,15 @@ pub async fn create_map(
     let (filename, bytes) = u
         .file
         .ok_or_else(|| ServiceError::validation("no file: send the map as the field `file`"))?;
-    let bytes = map_bytes(&filename, bytes, u.grid_px.as_deref())
+    let grid_px = u
+        .grid_px
+        .map(|v| {
+            v.trim().parse::<f64>().map_err(|_| {
+                ServiceError::validation(format!("{filename}: grid_px {v:?} is not a number"))
+            })
+        })
+        .transpose()?;
+    let (stored, bytes) = mimir_core::services::map_file(&filename, bytes, grid_px)
         .map_err(|e| ServiceError::validation(format!("{filename}: {e}")))?;
     let name = u.name.unwrap_or_else(|| {
         filename
@@ -668,13 +642,6 @@ pub async fn create_map(
                     );
                 }
             }
-            // The stored file is a UVTT file, whatever came in.
-            let stored = match filename.rsplit_once('.') {
-                Some((stem, ext)) if !matches!(ext.to_lowercase().as_str(), "dd2vtt" | "uvtt") => {
-                    format!("{stem}.uvtt")
-                }
-                _ => filename,
-            };
             let mut input = match u.module_id {
                 Some(m) => CreateMapInput::for_module(&id, m, name, stored, bytes),
                 None => CreateMapInput::for_campaign(&id, name, stored, bytes),
@@ -770,28 +737,6 @@ mod tests {
         assert_eq!(neighbour(&l, |x| *x == 1, Up), None);
         assert_eq!(neighbour(&l, |x| *x == 3, Down), None);
         assert_eq!(neighbour(&l, |x| *x == 9, Down), None);
-    }
-
-    #[test]
-    fn uvtt_checks() {
-        assert!(check_uvtt(b"not json").is_err());
-        assert!(check_uvtt(br#"{"resolution":{}}"#).is_err(), "no image");
-        assert!(check_uvtt(br#"{"image":"aGk="}"#).is_err(), "no grid");
-        let ok = br#"{"format":1.0,"resolution":{"map_origin":{"x":0,"y":0},"map_size":{"x":2,"y":2},"pixels_per_grid":70},"line_of_sight":[],"portals":[],"lights":[],"image":"aGk="}"#;
-        assert_eq!(check_uvtt(ok), Ok(()));
-    }
-
-    #[test]
-    fn map_files() {
-        assert!(map_bytes("cave.txt", b"x".to_vec(), None).is_err());
-        assert!(map_bytes("cave.png", b"not a png".to_vec(), None).is_err());
-        let mut png = Vec::new();
-        image::RgbImage::new(70, 70)
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
-        let out = map_bytes("cave.png", png.clone(), Some("35")).unwrap();
-        assert_eq!(check_uvtt(&out), Ok(()));
-        assert!(map_bytes("cave.png", png, Some("big")).is_err());
     }
 
     #[test]

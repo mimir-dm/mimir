@@ -122,7 +122,7 @@ A tool's failure comes back as a tool result with `isError: true` and the text `
 
 | Tool | Description |
 |------|-------------|
-| `create_map` | Create a new map from an uploaded UVTT file |
+| `create_map` | Create a new map from an uploaded UVTT file or image (PNG, JPEG, WebP; `grid_px`: the pixels of one grid square, default 70) |
 | `list_maps` | List maps (optionally filtered by module) |
 | `get_map` | Get map details including token placements |
 | `update_map` | Update map metadata (name, description, lighting) |
