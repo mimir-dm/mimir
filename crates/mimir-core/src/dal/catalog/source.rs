@@ -77,14 +77,20 @@ pub fn delete_source(conn: &mut SqliteConnection, code: &str) -> QueryResult<usi
 
 /// Delete a catalog source and all associated entities.
 ///
-/// This deletes from all entity tables first (monsters, spells, items, etc.)
-/// then deletes the source record.
+/// This deletes from all entity tables first (monsters, spells, items, etc.),
+/// takes the source out of the book choices of campaigns and characters,
+/// then deletes the source record. All of it or nothing (MIMIR-T-0752).
 pub fn delete_source_cascade(conn: &mut SqliteConnection, code: &str) -> QueryResult<usize> {
+    conn.transaction(|conn| delete_source_rows(conn, code))
+}
+
+fn delete_source_rows(conn: &mut SqliteConnection, code: &str) -> QueryResult<usize> {
     use crate::schema::{
-        actions, backgrounds, books, catalog_tables, classes, conditions, cults, deities, diseases,
-        feats, hazards, item_attunement_classes, items, languages, monsters, objects,
-        optional_features, psionics, races, rewards, senses, skills, spell_classes,
-        spell_subclasses, spells, subclasses, traps, variant_rules, vehicles,
+        actions, backgrounds, books, campaign_sources, catalog_tables, character_sources,
+        class_features, classes, conditions, cults, deities, diseases, feats, hazards,
+        item_attunement_classes, items, languages, monsters, objects, optional_features, psionics,
+        races, rewards, senses, skills, spell_classes, spell_subclasses, spells, subclass_features,
+        subclasses, traps, variant_rules, vehicles,
     };
 
     // Delete from junction tables first (spell_classes, spell_subclasses, item_attunement_classes)
@@ -136,6 +142,7 @@ pub fn delete_source_cascade(conn: &mut SqliteConnection, code: &str) -> QueryRe
     diesel::delete(backgrounds::table.filter(backgrounds::source.eq(code))).execute(conn)?;
     diesel::delete(books::table.filter(books::source.eq(code))).execute(conn)?;
     diesel::delete(catalog_tables::table.filter(catalog_tables::source.eq(code))).execute(conn)?;
+    diesel::delete(class_features::table.filter(class_features::source.eq(code))).execute(conn)?;
     diesel::delete(classes::table.filter(classes::source.eq(code))).execute(conn)?;
     diesel::delete(conditions::table.filter(conditions::source.eq(code))).execute(conn)?;
     diesel::delete(cults::table.filter(cults::source.eq(code))).execute(conn)?;
@@ -155,10 +162,18 @@ pub fn delete_source_cascade(conn: &mut SqliteConnection, code: &str) -> QueryRe
     diesel::delete(senses::table.filter(senses::source.eq(code))).execute(conn)?;
     diesel::delete(skills::table.filter(skills::source.eq(code))).execute(conn)?;
     diesel::delete(spells::table.filter(spells::source.eq(code))).execute(conn)?;
+    diesel::delete(subclass_features::table.filter(subclass_features::source.eq(code)))
+        .execute(conn)?;
     diesel::delete(subclasses::table.filter(subclasses::source.eq(code))).execute(conn)?;
     diesel::delete(traps::table.filter(traps::source.eq(code))).execute(conn)?;
     diesel::delete(variant_rules::table.filter(variant_rules::source.eq(code))).execute(conn)?;
     diesel::delete(vehicles::table.filter(vehicles::source.eq(code))).execute(conn)?;
+
+    // The campaigns and characters that chose this book
+    diesel::delete(campaign_sources::table.filter(campaign_sources::source_code.eq(code)))
+        .execute(conn)?;
+    diesel::delete(character_sources::table.filter(character_sources::source_code.eq(code)))
+        .execute(conn)?;
 
     // Finally delete the source itself
     diesel::delete(catalog_sources::table.find(code)).execute(conn)

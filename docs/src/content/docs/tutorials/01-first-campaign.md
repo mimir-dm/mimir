@@ -63,7 +63,7 @@ Click a document in the list to read it. Click **Edit** to change it. See the [C
 
 Mimir has no game content until you import it. Tutorial 2 searches the catalog for monsters, so import the data now.
 
-1. Download a 5etools data archive (`.tar.gz`). See [Manage Source Books](../../how-to/campaigns/manage-sources/) for where to get one.
+1. Download a 5etools data archive (`.zip` or `.tar.gz`). See [Manage Source Books](../../how-to/campaigns/manage-sources/) for where to get one.
 2. Click **Settings**, then the **Books** tab.
 3. In **Import 5etools data**, choose the archive.
 4. Click **Import**.

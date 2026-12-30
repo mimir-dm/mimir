@@ -8,14 +8,14 @@ Mimir ships with no game content — not even the System Reference Document (SRD
 
 ## Archive Format
 
-Source data is imported from gzip-compressed tar archives (`.tar.gz`) containing JSON data in the format established by the [5etools](https://5e.tools/) community project. The archive must include a `books.json` file describing the available sources; the importer streams the archive directly without extracting it to disk.
+Source data is imported from archives (`.zip` or `.tar.gz`) containing JSON data in the format established by the [5etools](https://5e.tools/) community project. The archive must include a `data/books.json` file describing the available sources, at the top or in one enclosing folder; the importer reads the archive directly without extracting it to disk.
 
-Pre-packaged archives are available from the [Mimir Resources](https://github.com/mimir-dm/resources/releases) releases page. Two archive types are published:
+Mimir does not supply archives. It takes two types:
 
 | Archive | Contents |
 |---------|----------|
 | Data archive | 5etools-format JSON (books, spells, monsters, items, and other entities) |
-| Image archive | Token art, cover art, and book illustrations (`5etools-img-*` prefixed paths) |
+| Image archive (`.tar.gz` only) | Token art, cover art, and book illustrations (`5etools-img-*` prefixed paths) |
 
 The importer only processes source books whose group is `core` (PHB, DMG, MM) or `supplement` (XGE, TCE, etc.). Books in other groups — setting books (Eberron, Ravnica, Theros), adventures, DM screens, homebrew — are skipped.
 

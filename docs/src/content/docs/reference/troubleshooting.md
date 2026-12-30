@@ -11,6 +11,7 @@ Known problems, their causes and their fixes.
 | Anyone can open Mimir without a token | [Sign-in](#mimir-opens-without-a-sign-in-page) |
 | "This player link no longer works." | [Players](#a-player-link-no-longer-works) |
 | No catalog results | [Catalog](#no-catalog-results) |
+| The data import fails | [Catalog](#the-data-import-fails) |
 | A book is not in the reader | [Catalog](#a-book-is-not-in-the-reader) |
 | The map upload fails | [Maps](#the-map-upload-fails) |
 | Tokens do not fit the squares | [Maps](#tokens-do-not-fit-the-squares) |
@@ -82,6 +83,15 @@ Known problems, their causes and their fixes.
 1. Open **Settings**, **Books**. Check the **Sources** table.
 2. If it is empty, import a data archive. See [Manage Source Books](../../how-to/campaigns/manage-sources/).
 3. If a book is missing, import an archive that has it. Mimir imports only core and supplement books.
+
+### The data import fails
+
+**Cause:** The file is not a 5etools data archive, or the download is not complete.
+
+**Fix:** Read the reason under the **Import** button.
+- "not a .zip or .tar.gz archive": choose the archive as you downloaded it. Do not unpack it.
+- "no data/books.json in it": the archive has no 5etools data. Check that it is not the image archive.
+- "is the download complete?": download the archive again.
 
 ### A book is not in the reader
 

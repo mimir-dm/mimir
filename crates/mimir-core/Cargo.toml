@@ -45,6 +45,7 @@ walkdir = { workspace = true }
 # Archive handling
 tar = "0.4"
 flate2 = "1.0"
+zip = { version = "9.0.1", default-features = false, features = ["deflate"] }
 
 # Encoding
 base64 = "0.22"

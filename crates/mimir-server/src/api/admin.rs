@@ -433,7 +433,8 @@ pub async fn download_for_mcp(
 
 // ------------------------------------------------------------------ catalog
 
-/// `POST /catalog/import` (multipart `file`: a 5etools data `.tar.gz`):
+/// `POST /catalog/import` (multipart `file`: a 5etools data `.zip` or
+/// `.tar.gz`):
 /// imports the core and supplement books as a job.
 pub async fn import_catalog(
     State(state): State<AppState>,
@@ -451,7 +452,7 @@ pub async fn import_catalog(
         let run = || -> Result<Value, String> {
             let mut conn = st.connect().map_err(|e| format!("{e:?}"))?;
             let r = CatalogImportService::new(&mut conn)
-                .import_from_tarball(&path)
+                .import_from_archive(&path)
                 .map_err(|e| format!("{e:#}"))?;
             Ok(serde_json::json!({
                 "sources_imported": r.sources_imported,

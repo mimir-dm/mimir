@@ -30,7 +30,7 @@ An import always makes a new campaign. **Import campaign** on the campaign list 
 
 ### Import 5etools data
 
-The 5etools data archive (`.tar.gz`): the core and supplement books and the adventures, their entries and their text. Choose the file and click **Import**. The upload shows its progress, then the import runs on the server. A full import takes a few minutes.
+The 5etools data archive (`.zip` or `.tar.gz`): the core and supplement books and the adventures, their entries and their text. Choose the file and click **Import**. The upload shows its progress, then the import runs on the server. A full import takes a few minutes.
 
 ### Import a homebrew file
 
@@ -48,7 +48,7 @@ The 5etools image archive (`5etools-img-….tar.gz`): pictures for the books, mo
 | **Code** | The source code, for example PHB |
 | **Book** | The name of the book |
 | **Readable** | Yes when the book text can be read in the reference |
-| **×** | Remove the source, after a confirmation. Its catalog entries and book text go. Characters and campaigns keep what they hold. |
+| **×** | Remove the source, after a confirmation. Its catalog entries and book text go, and it leaves the source books of campaigns and characters. They keep what they hold. |
 
 ## Integrations
 
