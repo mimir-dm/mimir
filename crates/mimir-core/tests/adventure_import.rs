@@ -101,7 +101,7 @@ fn a_tarball_brings_books_adventures_and_adventure_sources() {
     ]);
     let mut conn = db();
     let result = CatalogImportService::new(&mut conn)
-        .import_from_tarball(file.path())
+        .import_from_archive(file.path())
         .unwrap();
     assert!(
         result.sources_failed.is_empty(),
@@ -159,7 +159,7 @@ fn a_group_list_without_adventure_leaves_them_out() {
     let mut conn = db();
     CatalogImportService::new(&mut conn)
         .with_groups(vec!["core".into()])
-        .import_from_tarball(file.path())
+        .import_from_archive(file.path())
         .unwrap();
     assert!(catalog::get_book_by_source(&mut conn, "TAD")
         .unwrap()
@@ -236,7 +236,7 @@ fn real_adventures_import() {
     let file = tarball(&refs);
     let mut conn = db();
     let r = CatalogImportService::new(&mut conn)
-        .import_from_tarball(file.path())
+        .import_from_archive(file.path())
         .unwrap();
     for a in present {
         let b = catalog::get_book_by_source(&mut conn, &a.id)

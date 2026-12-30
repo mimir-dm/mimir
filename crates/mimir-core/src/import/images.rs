@@ -5,6 +5,7 @@
 
 use anyhow::Result;
 use std::fs;
+use std::io::{Read, Seek};
 use std::path::Path;
 use tracing::{debug, info, warn};
 use walkdir::WalkDir;
@@ -275,8 +276,18 @@ pub fn import_images_from_tarball(
 ) -> Result<usize, String> {
     use std::path::Component;
 
-    let file =
+    let mut file =
         std::fs::File::open(archive_path).map_err(|e| format!("cannot open the archive: {e}"))?;
+    let mut magic = Vec::new();
+    file.by_ref()
+        .take(2)
+        .read_to_end(&mut magic)
+        .and_then(|_| file.rewind())
+        .map_err(|e| format!("cannot read the archive: {e}"))?;
+    // The zip of the images is split in parts: no part can be read alone.
+    if magic != [0x1f, 0x8b] {
+        return Err("not a .tar.gz archive: use the source code (tar.gz) of the images".into());
+    }
     let mut archive =
         tar::Archive::new(flate2::read::GzDecoder::new(std::io::BufReader::new(file)));
     let entries = archive

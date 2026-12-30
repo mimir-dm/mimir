@@ -17,7 +17,7 @@ use diesel::SqliteConnection;
 use flate2::read::GzDecoder;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek};
 use std::path::{Path, PathBuf};
 use tar::Archive;
 use tracing::{error, info, warn};
@@ -356,20 +356,18 @@ impl<'a> CatalogImportService<'a> {
         self.expand_and_import_magic_variants(&collected, "")
     }
 
-    /// Import all sources from a tar.gz archive, streaming directly without extraction.
+    /// Import all sources from a 5etools data archive (`.tar.gz` or `.zip`).
     ///
-    /// This reads the tarball once, collecting all JSON files into memory,
+    /// This reads the archive once, collecting all JSON files into memory,
     /// then processes them without writing to disk.
-    pub fn import_from_tarball(&mut self, tarball_path: &Path) -> Result<ImportResult> {
+    pub fn import_from_archive(&mut self, archive_path: &Path) -> Result<ImportResult> {
         let mut result = ImportResult::default();
 
-        info!("Streaming import from tarball: {:?}", tarball_path);
+        info!("Import from archive: {:?}", archive_path);
 
-        // Read all JSON files from the tarball into memory
-        let json_files = read_json_from_tarball(tarball_path)
-            .context("Failed to read JSON files from tarball")?;
-
-        info!("Loaded {} JSON files from tarball", json_files.len());
+        // Read all JSON files from the archive into memory
+        let json_files =
+            read_json_from_archive(archive_path).context("Failed to read the archive")?;
 
         // Parse books.json to discover available sources
         let books = parse_books_from_memory(&json_files).context("Failed to parse books.json")?;
@@ -1993,83 +1991,103 @@ impl<'a> CatalogImportService<'a> {
     }
 }
 
-// === Tarball Streaming Helpers ===
+// === Archive Helpers ===
 
-/// Read all JSON files from a tar.gz archive into memory.
+/// The index of the source books: the file that marks a 5etools data archive.
+const BOOKS_FILE: &str = "data/books.json";
+
+/// Read the 5etools JSON files of an archive into memory: a `.tar.gz`, or a
+/// `.zip` as 5etools publishes it (MIMIR-T-0752).
 ///
 /// Returns a HashMap where keys are relative paths (e.g., "data/bestiary/bestiary-mm.json")
 /// and values are the JSON content as strings.
-fn read_json_from_tarball(tarball_path: &Path) -> Result<HashMap<String, String>> {
-    use std::fs::File;
+fn read_json_from_archive(archive_path: &Path) -> Result<HashMap<String, String>> {
+    let mut file = std::fs::File::open(archive_path).context("Failed to open the archive")?;
+    let mut magic = Vec::new();
+    file.by_ref().take(2).read_to_end(&mut magic)?;
+    file.rewind()?;
+    let files = match magic.as_slice() {
+        b"PK" => read_json_from_zip(file)?,
+        [0x1f, 0x8b] => read_json_from_tarball(file)?,
+        _ => anyhow::bail!("not a .zip or .tar.gz archive"),
+    };
+    let files = strip_archive_root(files)?;
+    info!("Read {} JSON files from the archive", files.len());
+    Ok(files)
+}
 
-    let file = File::open(tarball_path).context("Failed to open tarball")?;
+/// A JSON file in a `data/` folder, at any depth.
+fn is_data_json(path: &str) -> bool {
+    path.ends_with(".json") && (path.starts_with("data/") || path.contains("/data/"))
+}
 
-    let decoder = GzDecoder::new(BufReader::new(file));
-    let mut archive = Archive::new(decoder);
-
+fn read_json_from_tarball(file: std::fs::File) -> Result<HashMap<String, String>> {
+    let mut archive = Archive::new(GzDecoder::new(BufReader::new(file)));
     let mut json_files = HashMap::new();
-    let mut prefix_to_strip: Option<String> = None;
-
-    let entries = archive
+    for entry in archive
         .entries()
-        .context("Failed to read archive entries")?;
-
-    for entry_result in entries {
-        let mut entry = match entry_result {
-            Ok(e) => e,
-            Err(e) => {
-                warn!("Skipping entry: {}", e);
-                continue;
-            }
-        };
-
-        let path = match entry.path() {
-            Ok(p) => p.to_path_buf(),
-            Err(_) => continue,
-        };
-
-        // Detect prefix to strip (e.g., "5etools-2.24.0/")
-        if prefix_to_strip.is_none() && entry.header().entry_type().is_dir() {
-            let path_str = path.to_string_lossy();
-            if path_str.starts_with("5etools-") || path_str.starts_with("5etools-mirror-") {
-                prefix_to_strip = Some(path_str.trim_end_matches('/').to_string());
-                info!("Detected archive prefix: {:?}", prefix_to_strip);
-            }
-        }
-
-        // Skip non-files
+        .context("Failed to read archive entries")?
+    {
+        let mut entry = entry.context("Failed to read the archive: is the download complete?")?;
         if !entry.header().entry_type().is_file() {
             continue;
         }
-
-        // Only process JSON files in the data directory
-        let path_str = path.to_string_lossy().to_string();
-
-        // Strip prefix if detected
-        let relative_path = if let Some(ref prefix) = prefix_to_strip {
-            if let Some(stripped) = path_str.strip_prefix(prefix) {
-                stripped.trim_start_matches('/').to_string()
-            } else {
-                path_str.clone()
-            }
-        } else {
-            path_str.clone()
+        let Ok(path) = entry.path().map(|p| p.to_string_lossy().into_owned()) else {
+            continue;
         };
-
-        // Only keep JSON files in data/
-        if !relative_path.starts_with("data/") || !relative_path.ends_with(".json") {
+        let path = path.trim_start_matches("./").to_string();
+        if !is_data_json(&path) {
             continue;
         }
-
-        // Read the file content
         let mut content = String::new();
-        if entry.read_to_string(&mut content).is_ok() {
-            json_files.insert(relative_path, content);
-        }
+        entry
+            .read_to_string(&mut content)
+            .with_context(|| format!("Failed to read {path}"))?;
+        json_files.insert(path, content);
     }
-
-    info!("Read {} JSON files from tarball", json_files.len());
     Ok(json_files)
+}
+
+fn read_json_from_zip(file: std::fs::File) -> Result<HashMap<String, String>> {
+    let mut archive = zip::ZipArchive::new(BufReader::new(file))
+        .context("Failed to read the zip: is the download complete?")?;
+    let mut json_files = HashMap::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).context("Failed to read a zip entry")?;
+        let path = entry
+            .name()
+            .context("Failed to read a zip entry name")?
+            .into_owned();
+        if !entry.is_file() || !is_data_json(&path) {
+            continue;
+        }
+        let mut content = String::new();
+        entry
+            .read_to_string(&mut content)
+            .with_context(|| format!("Failed to read {path}"))?;
+        json_files.insert(path, content);
+    }
+    Ok(json_files)
+}
+
+/// Drop the folder that wraps the archive (e.g., "5etools-src-2.42.1/"),
+/// whatever its name: the one that holds the topmost `data/books.json`.
+fn strip_archive_root(files: HashMap<String, String>) -> Result<HashMap<String, String>> {
+    let root = files
+        .keys()
+        .filter_map(|p| p.strip_suffix(BOOKS_FILE))
+        .filter(|root| root.is_empty() || root.ends_with('/'))
+        .min_by_key(|root| root.len())
+        .map(str::to_string)
+        .with_context(|| format!("no {BOOKS_FILE} in it: it is not a 5etools data archive"))?;
+    Ok(files
+        .into_iter()
+        .filter_map(|(path, content)| {
+            let path = path.strip_prefix(&root)?;
+            path.starts_with("data/")
+                .then(|| (path.to_string(), content))
+        })
+        .collect())
 }
 
 /// Book metadata for source discovery (simplified).

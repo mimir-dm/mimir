@@ -6,7 +6,12 @@ This guide shows you how to import the catalog data and choose which source book
 
 ## Import Source Data
 
-Mimir has no game content until you import it. It imports `.tar.gz` archives of JSON data in the format of the [5etools](https://5e.tools/) community project. Archives are on the [Mimir Resources](https://github.com/mimir-dm/resources/releases) releases page. Get the data archive and the image archive of the same release.
+Mimir has no game content until you import it. It imports archives of JSON data in the format of the [5etools](https://5e.tools/) community project. Mimir does not supply these archives. Get the data and the images of the same 5etools version:
+
+| Archive | Files that work |
+|---------|-----------------|
+| Data | The 5etools release (`5etools-v….zip`), or its source code as `.zip` or `.tar.gz` |
+| Images | The source code of the 5etools images as `.tar.gz` (`5etools-img-….tar.gz`). The images release in parts (`.z01`, `.z02`, …) does not work. |
 
 1. Click **Settings** in the side navigation.
 2. Click the **Books** tab.
@@ -55,7 +60,7 @@ A player can own other books than the campaign uses.
 2. In the **Sources** table, click **×** (**Remove …**) in the row of the book.
 3. Click **Remove** to confirm.
 
-Mimir deletes the catalog entries and the book text of that source. Characters and campaigns keep what they hold. Import the archive again to bring the book back.
+Mimir deletes the catalog entries and the book text of that source. Characters and campaigns keep what they hold. The book also leaves the **Source books…** of each campaign and character that chose it. Import the archive again to bring the book back, then choose it again.
 
 ## Tips
 

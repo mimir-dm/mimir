@@ -310,6 +310,90 @@ async fn catalog_and_image_imports_then_a_source_goes() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// A zip of (path, content).
+fn zipball(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (p, data) in files {
+        z.start_file(*p, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(data).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// 5etools publishes its data as a zip with `data/` at the root; GitHub
+/// wraps it in a folder of any name. A book with classes that a campaign
+/// has chosen can be removed (MIMIR-T-0752).
+#[tokio::test]
+async fn a_zip_import_then_a_book_with_classes_goes() {
+    let (r, _dir) = fixture().await;
+    let books = json!({"book": [{"id": "TST", "name": "Test Rules", "source": "TST", "group": "supplement"}]});
+    let class = json!({
+        "class": [{"name": "Tester", "source": "TST"}],
+        "subclass": [{"name": "Prober", "shortName": "Prober", "source": "TST",
+            "className": "Tester", "classSource": "TST"}],
+        "classFeature": [{"name": "Poke", "source": "TST", "className": "Tester",
+            "classSource": "TST", "level": 1, "entries": ["Poke it."]}],
+        "subclassFeature": [{"name": "Prod", "source": "TST", "className": "Tester",
+            "classSource": "TST", "subclassShortName": "Prober", "subclassSource": "TST",
+            "level": 3, "entries": ["Prod it."]}],
+    });
+    let (books, class) = (books.to_string(), class.to_string());
+    let campaigns = json(&r, Method::GET, "/campaigns", None).await;
+    let id = campaigns[0]["id"].as_str().unwrap().to_string();
+    let chosen = format!("/campaigns/{id}/sources");
+
+    for top in ["", "some-mirror-2.0/"] {
+        let data = zipball(&[
+            (&format!("{top}data/books.json"), books.as_bytes()),
+            (
+                &format!("{top}data/class/class-tester.json"),
+                class.as_bytes(),
+            ),
+            // Not the data folder of the archive.
+            (&format!("{top}test/data/books.json"), b"{}"),
+        ]);
+        let (status, job) = upload(&r, "/catalog/import", &[], ("5etools.zip", &data)).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+        let done = wait(&r, &job).await;
+        assert_eq!(done["state"], "done", "{top:?}: {done}");
+        assert_eq!(done["result"]["sources_imported"], json!(["TST"]), "{done}");
+        assert_eq!(done["result"]["total_entities"], 4, "{done}");
+
+        json(
+            &r,
+            Method::PUT,
+            &chosen,
+            Some(json!({"codes": ["PHB", "TST"]})),
+        )
+        .await;
+        let (status, body) = call(&r, Method::DELETE, "/catalog/sources/TST", None).await;
+        assert_eq!(
+            status,
+            StatusCode::NO_CONTENT,
+            "{}",
+            String::from_utf8_lossy(&body)
+        );
+        let left = json(&r, Method::GET, &chosen, None).await;
+        assert_eq!(left["codes"], json!(["PHB"]));
+    }
+
+    // An archive with no 5etools data, and an image archive that is a zip:
+    // the job fails and says what to use.
+    let empty = zipball(&[("readme.txt", b"hello")]);
+    let (_, job) = upload(&r, "/catalog/import", &[], ("x.zip", &empty)).await;
+    let failed = wait(&r, &job).await;
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert!(failed["message"]
+        .as_str()
+        .unwrap()
+        .contains("data/books.json"));
+    let (_, job) = upload(&r, "/catalog/import-images", &[], ("img.zip", &empty)).await;
+    let failed = wait(&r, &job).await;
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert!(failed["message"].as_str().unwrap().contains(".tar.gz"));
+}
+
 #[tokio::test]
 async fn adventures_in_the_reader_and_homebrew_files() {
     let (r, _dir) = fixture().await;

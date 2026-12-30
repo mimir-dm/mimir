@@ -348,6 +348,8 @@ pub fn ImportArchive(on_imported: Callback<ArchiveImported>) -> impl IntoView {
 fn JobImport(
     #[prop(into)] label: String,
     #[prop(into)] hint: String,
+    /// The archives it takes, for the file picker.
+    accept: &'static str,
     path: &'static str,
     on_done: Callback<()>,
 ) -> impl IntoView {
@@ -405,7 +407,7 @@ fn JobImport(
             <Text size="sm" dimmed=true>{hint}</Text>
             <DropZone
                 label="File"
-                accept=".gz,.tar.gz,application/gzip"
+                accept=accept
                 chosen=file_name
                 on_file=Callback::new(move |f: web_sys::File| {
                     file_name.set(f.name());
@@ -541,13 +543,15 @@ fn BooksSection() -> impl IntoView {
     view! {
         <JobImport
             label="Import 5etools data"
-            hint="The 5etools data archive (.tar.gz): the core and supplement books and the adventures, their entries and their text. A full import takes a few minutes."
+            accept=".zip,application/zip,.gz,.tar.gz,application/gzip"
+            hint="The 5etools data archive (.zip or .tar.gz): the core and supplement books and the adventures, their entries and their text. A full import takes a few minutes."
             path="/catalog/import"
             on_done=reload
         />
         <HomebrewImport on_done=reload />
         <JobImport
             label="Import 5etools images"
+            accept=".gz,.tar.gz,application/gzip"
             hint="The 5etools image archive (5etools-img-….tar.gz): pictures for the books, monsters and items."
             path="/catalog/import-images"
             on_done=reload
@@ -614,7 +618,7 @@ fn BooksSection() -> impl IntoView {
         <ConfirmDialog
             open=confirm_open
             title=Signal::derive(move || removing.with(|l| remove_title(l)))
-            message="Its catalog entries and its book text go; characters and campaigns keep what they hold. Import it again to bring it back."
+            message="Its catalog entries and its book text go, and it leaves the source books of campaigns and characters; they keep what they hold. Import it again to bring it back."
             confirm_label="Remove"
             on_confirm=Callback::new(remove)
             on_cancel=Callback::new(move |_| removing.set(Vec::new()))
